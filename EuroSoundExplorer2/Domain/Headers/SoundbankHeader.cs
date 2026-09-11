@@ -29,6 +29,7 @@
                 Platform = commonHeader.Platform;
                 Timespan = commonHeader.Timespan;
                 UsesAdpcm = commonHeader.UsesAdpcm;
+                Digest = commonHeader.Digest;
                 EndOffset = commonHeader.EndOffset;
             }
         }

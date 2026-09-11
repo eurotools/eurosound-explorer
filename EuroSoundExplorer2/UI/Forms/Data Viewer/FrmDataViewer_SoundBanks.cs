@@ -66,20 +66,36 @@ namespace sb_explorer
                 {
                     TreeNode probable = new TreeNode("ProbableFields (comparative evidence)");
                     hashCode.Nodes.Add(probable);
+                    TreeAdd(probable, "DetectedLayout", item.Value.IsV10BeijingParameters
+                        ? "Beijing late FORM (DATA 0x28)"
+                        : "Pirates compact FORM (DATA 0x1C)");
+                    TreeAdd(probable, nameof(item.Value.V10ParameterChunkSize), item.Value.V10ParameterChunkSize);
                     TreeAdd(probable, "FlagsWordRaw", item.Value.V10Flags);
-                    TreeAdd(probable, nameof(item.Value.DuckerLenght), item.Value.DuckerLenght);
-                    TreeAdd(probable, nameof(item.Value.MinDelay), item.Value.MinDelay);
-                    TreeAdd(probable, nameof(item.Value.MaxDelay), item.Value.MaxDelay);
-                    TreeAdd(probable, nameof(item.Value.GroupHashCode), item.Value.GroupHashCode);
-                    TreeAdd(probable, nameof(item.Value.ReverbSend), item.Value.ReverbSend);
-                    TreeAdd(probable, nameof(item.Value.MaxVoices), item.Value.MaxVoices);
-                    TreeAdd(probable, nameof(item.Value.Priority), item.Value.Priority);
-                    TreeAdd(probable, nameof(item.Value.Ducker), item.Value.Ducker);
-                    TreeAdd(probable, nameof(item.Value.MasterVolume), item.Value.MasterVolume);
-                    TreeAdd(probable, nameof(item.Value.GroupMaxChannels), item.Value.GroupMaxChannels);
-                    TreeAdd(probable, "PlayTypeRaw", item.Value.PlayType);
-                    TreeAdd(probable, nameof(item.Value.DopplerValue), item.Value.DopplerValue);
-                    TreeAdd(probable, nameof(item.Value.SFXDucker), item.Value.SFXDucker);
+                    TreeAdd(probable, "PlayTypeDescription", GetPlayTypeDescription(item.Value.PlayType));
+                    TreeAdd(probable, "TrackingDescription", GetV10TrackingDescription(item.Value.V10Flags));
+                    if (item.Value.IsV10BeijingParameters)
+                    {
+                        TreeAdd(probable, nameof(item.Value.V10MixGroupHashCode), item.Value.V10MixGroupHashCode);
+                        TreeAdd(probable, nameof(item.Value.V10DuckerHashCode), item.Value.V10DuckerHashCode);
+                        TreeAdd(probable, nameof(item.Value.V10CullingGroupHashCode), item.Value.V10CullingGroupHashCode);
+                        TreeAdd(probable, nameof(item.Value.V10OscillatorHashCode), item.Value.V10OscillatorHashCode);
+                    }
+                    if (!item.Value.IsV10BeijingParameters)
+                    {
+                        TreeAdd(probable, nameof(item.Value.DuckerLenght), item.Value.DuckerLenght);
+                        TreeAdd(probable, nameof(item.Value.MinDelay), item.Value.MinDelay);
+                        TreeAdd(probable, nameof(item.Value.MaxDelay), item.Value.MaxDelay);
+                        TreeAdd(probable, nameof(item.Value.GroupHashCode), item.Value.GroupHashCode);
+                        TreeAdd(probable, nameof(item.Value.ReverbSend), item.Value.ReverbSend);
+                        TreeAdd(probable, nameof(item.Value.MaxVoices), item.Value.MaxVoices);
+                        TreeAdd(probable, nameof(item.Value.Priority), item.Value.Priority);
+                        TreeAdd(probable, nameof(item.Value.Ducker), item.Value.Ducker);
+                        TreeAdd(probable, nameof(item.Value.MasterVolume), item.Value.MasterVolume);
+                        TreeAdd(probable, nameof(item.Value.GroupMaxChannels), item.Value.GroupMaxChannels);
+                        TreeAdd(probable, "PlayTypeRaw", item.Value.PlayType);
+                        TreeAdd(probable, nameof(item.Value.DopplerValue), item.Value.DopplerValue);
+                        TreeAdd(probable, nameof(item.Value.SFXDucker), item.Value.SFXDucker);
+                    }
                     TreeAdd(hashCode, "RawParameterData", item.Value.V10RawParameterData == null
                         ? string.Empty
                         : System.BitConverter.ToString(item.Value.V10RawParameterData).Replace('-', ' '));
@@ -523,7 +539,15 @@ namespace sb_explorer
             TreeAdd(soundbankInfo, nameof(headerData.FileVersion), headerData.FileVersion);
             TreeAdd(soundbankInfo, nameof(headerData.FileSize), headerData.FileSize);
 
-            if (headerData.FileVersion > 3 && headerData.FileVersion < 10)
+            if (headerData.FileVersion == 10)
+            {
+                TreeAdd(soundbankInfo, nameof(headerData.Platform), headerData.Platform);
+                TreeAdd(soundbankInfo, nameof(headerData.Timespan), headerData.Timespan);
+                TreeAdd(soundbankInfo, nameof(headerData.AudioDataVersion), headerData.AudioDataVersion);
+                if (headerData.Digest != null)
+                    TreeAdd(soundbankInfo, "Digest (MD5)", System.BitConverter.ToString(headerData.Digest).Replace("-", string.Empty));
+            }
+            else if (headerData.FileVersion > 3 && headerData.FileVersion < 10)
             {
                 TreeAdd(soundbankInfo, nameof(headerData.Platform), headerData.Platform);
                 TreeAdd(soundbankInfo, nameof(headerData.Timespan), headerData.Timespan);
@@ -595,26 +619,32 @@ namespace sb_explorer
         //-------------------------------------------------------------------------------------------------------------------------------
         private string GetTrackingTypeDescription(byte trackingType)
         {
+            switch (trackingType)
+            {
+                case 0: return "2D";
+                case 1: return "2D AMB";
+                case 2: return "3D";
+                case 3: return "3D RND POS";
+                case 4: return "2D PL2";
+                default: return "Unknown (" + trackingType + ")";
+            }
+        }
+
+        private string GetV10TrackingDescription(uint flags)
+        {
             List<string> parts = new List<string>();
+            parts.Add((flags & (1u << 25)) != 0 ? "2D / fixed pan" : "3D / positional pan");
+            if ((flags & (1u << 24)) != 0) parts.Add("distance fade");
+            if ((flags & (1u << 27)) != 0) parts.Add("random position");
+            if ((flags & (1u << 28)) != 0) parts.Add("continuous pan/distance tracking");
+            if ((flags & (1u << 12)) != 0) parts.Add("global aux speakers");
+            return string.Join("; ", parts);
+        }
 
-            parts.Add((trackingType & 0x01) != 0 ? "3D" : "2D");
-
-            if ((trackingType & 0x02) != 0)
-            {
-                parts.Add("AMB");
-            }
-
-            if ((trackingType & 0x04) != 0)
-            {
-                parts.Add("RND");
-            }
-
-            if ((trackingType & 0x08) != 0)
-            {
-                parts.Add("NT");
-            }
-
-            return string.Join(" ", parts);
+        private string GetPlayTypeDescription(byte playType)
+        {
+            string[] descriptions = { "Single cycled", "Single random", "Single shuffled", "Sentence sequence", "Sentence shuffled", "Polyphonic", "Morph", "Morph radii", "Polyphonic wait" };
+            return playType < descriptions.Length ? descriptions[playType] + " (" + playType + ")" : "Unknown (" + playType + ")";
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------

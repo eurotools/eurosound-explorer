@@ -52,6 +52,10 @@ namespace MusX.Objects
         [Category("EngineXT v18")]
         public int EffectsCount { get; set; }
 
+        [DisplayName("Reverb Presets Count")]
+        [Category("Pirates MUSX 10")]
+        public int ReverbPresetsCount { get { return reverbPresets.Count; } }
+
         [DisplayName("Mix Groups Count")]
         [Category("EngineXT v18")]
         public int MixGroupsCount { get; set; }
@@ -112,9 +116,23 @@ namespace MusX.Objects
         public List<ProjectSlots> memorySlotsData = new List<ProjectSlots>();
         public List<ProjectMemoryMap> memoryMapsData = new List<ProjectMemoryMap>();
         public List<ProjectRuntimeObject> runtimeObjects = new List<ProjectRuntimeObject>();
+        public List<ProjectReverbPreset> reverbPresets = new List<ProjectReverbPreset>();
         public List<int> userValues = new List<int>();
 
         public int[] flagsValues = new int[10];
+    }
+
+    public class ProjectReverbPreset
+    {
+        public string Name { get; set; }
+        public uint HashCode { get; set; }
+        public float RoomSize { get; set; }
+        public float Damping { get; set; }
+        public float Width { get; set; }
+        public float WetLevel { get; set; }
+        public float DryLevel { get; set; }
+        public float PreDelay { get; set; }
+        public bool HasPreDelay { get; set; }
     }
 
     public class ProjectRuntimeObject

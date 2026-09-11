@@ -53,7 +53,7 @@ namespace MusX.Readers
 
                         if (chunkId == "DATA" && chunkSize >= 28)
                         {
-                            sample = ReadV10Parameters(reader, headerData.IsBigEndian);
+                            sample = ReadV10Parameters(reader, headerData.IsBigEndian, chunkSize);
                         }
                         else if (chunkId == "FORM" && chunkSize >= 4 && ReadFourCC(reader) == "POOL")
                         {
@@ -77,15 +77,42 @@ namespace MusX.Readers
             }
         }
 
-        private static Sample ReadV10Parameters(BinaryReader reader, bool bigEndian)
+        private static Sample ReadV10Parameters(BinaryReader reader, bool bigEndian, uint chunkSize)
         {
             Sample sample = new Sample();
             sample.HashCodeNumber = NormalizeV10EngineXHashCode(ReadV10UInt32(reader, bigEndian));
             long parameterDataStart = reader.BaseStream.Position;
-            sample.V10RawParameterData = reader.ReadBytes(24);
+            int parameterDataSize = checked((int)chunkSize - 4);
+            sample.V10RawParameterData = reader.ReadBytes(parameterDataSize);
+            sample.V10ParameterChunkSize = chunkSize;
             reader.BaseStream.Position = parameterDataStart;
             sample.V10Flags = ReadV10UInt32(reader, bigEndian);
             sample.Flags = unchecked((ushort)(sample.V10Flags & 0xffff));
+
+            if (chunkSize == 40)
+            {
+                // Late FORM layout observed in Beijing 2008 (Audio Data v7).
+                // It is the bridge to EngineXT's later MixGroup/Ducker/Culling/
+                // Oscillator references and must not be projected as Pirates'
+                // compact 0x1C parameter record.
+                sample.IsV10BeijingParameters = true;
+                sample.V10MixGroupHashCode = ReadV10UInt32(reader, bigEndian);
+                sample.V10DuckerHashCode = ReadV10UInt32(reader, bigEndian);
+                sample.V10CullingGroupHashCode = ReadV10UInt32(reader, bigEndian);
+                sample.V10OscillatorHashCode = ReadV10UInt32(reader, bigEndian);
+                // The late FORM tail retains the same standalone PlayType
+                // byte used by Pirates; eight bytes precede it after the four
+                // full project-object references.
+                reader.BaseStream.Position += 8;
+                sample.PlayType = reader.ReadByte();
+                return sample;
+            }
+
+            // Preserve future/unknown FORM variants without projecting their
+            // bytes onto the compact Pirates fields at incorrect offsets.
+            if (chunkSize != 28) return sample;
+
+            // Pirates final compact FORM layout (0x1C-byte DATA payload).
             sample.DuckerLenght = ReadV10Int16(reader, bigEndian);
             sample.MinDelay = ReadV10Int16(reader, bigEndian);
             sample.MaxDelay = ReadV10Int16(reader, bigEndian);
@@ -947,12 +974,10 @@ namespace MusX.Readers
                         sample.Spare = BReader.ReadSByte();
                     }
 
-                    //Read Sample Pool
                     ushort samplesCount = BytesFunctions.FlipData(BReader.ReadUInt16(), headerData.IsBigEndian);
-
                     for (int j = 0; j < samplesCount; j++)
                     {
-                        SampleInfo samplePoolItem = new SampleInfo
+                        sample.samplesList.Add(new SampleInfo
                         {
                             FileRef = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian),
                             Pitch = BReader.ReadSByte() * 0.2f,
@@ -961,9 +986,7 @@ namespace MusX.Readers
                             VolumeOffset = BReader.ReadSByte(),
                             Pan = BReader.ReadSByte(),
                             PanOffset = BReader.ReadSByte()
-                        };
-
-                        sample.samplesList.Add(samplePoolItem);
+                        });
                     }
 
                     //Save in dictionary

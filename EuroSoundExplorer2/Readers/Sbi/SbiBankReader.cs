@@ -39,22 +39,23 @@ namespace MusX.Readers
 
             using (BinaryReader binaryReader = new BinaryReader(File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)))
             {
-                //Read Project SoundBanks
-                binaryReader.BaseStream.Seek(headerData.FileStart1, SeekOrigin.Begin);
-                for (int i = 0; i < sbiFileObj.projectSoundBanks.Length; i++)
-                {
-                    sbiFileObj.projectSoundBanks[i] = BytesFunctions.FlipData(binaryReader.ReadInt32(), headerData.IsBigEndian);
-                }
-
-                //Read Project MusicBanks
-                binaryReader.BaseStream.Seek(headerData.FileStart2, SeekOrigin.Begin);
-                for (int i = 0; i < sbiFileObj.projectMusicBanks.Length; i++)
-                {
-                    sbiFileObj.projectMusicBanks[i] = BytesFunctions.FlipData(binaryReader.ReadInt32(), headerData.IsBigEndian);
-                }
+                ReadLookupSection(binaryReader, headerData.FileStart1, headerData.FileLength1,
+                    sbiFileObj.projectSoundBanks, headerData.IsBigEndian);
+                ReadLookupSection(binaryReader, headerData.FileStart2, headerData.FileLength2,
+                    sbiFileObj.projectMusicBanks, headerData.IsBigEndian);
             }
 
             return sbiFileObj;
+        }
+
+        private static void ReadLookupSection(BinaryReader reader, uint start, uint length, int[] destination, bool bigEndian)
+        {
+            if (length < 4 || start >= reader.BaseStream.Length) return;
+            long available = reader.BaseStream.Length - start;
+            int count = (int)System.Math.Min(destination.Length, System.Math.Min(length, available) / 4);
+            reader.BaseStream.Seek(start, SeekOrigin.Begin);
+            for (int i = 0; i < count; i++)
+                destination[i] = BytesFunctions.FlipData(reader.ReadInt32(), bigEndian);
         }
     }
 

@@ -91,6 +91,7 @@ namespace MusX.Readers
                         headerData.Timespan = BReader.ReadUInt32();
                         headerData.UsesAdpcm = BReader.ReadUInt32();
                         BReader.ReadUInt32();
+                        headerData.Digest = BReader.ReadBytes(16);
                         headerData.EndOffset = 0x800;
                     }
                     else if (headerData.FileVersion < 7 || headerData.FileVersion == 201)

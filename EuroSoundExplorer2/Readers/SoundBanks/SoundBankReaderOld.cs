@@ -28,6 +28,7 @@ namespace MusX.Readers
 
                     //go to sound offset
                     BReader.BaseStream.Seek(sfxPos + headerData.SFXStart, SeekOrigin.Begin);
+                    long sfxDataStart = BReader.BaseStream.Position;
 
                     //Read sound properties
                     Sample sample = new Sample
@@ -49,27 +50,53 @@ namespace MusX.Readers
                     //Read flags
                     sample.Flags = BReader.ReadUInt16();
 
-                    //get samples count
-                    ushort sfxSamplesCount = BytesFunctions.FlipData(BReader.ReadUInt16(), headerData.IsBigEndian);
+                    bool expanded = IsExpandedV201Sfx(BReader, headerData, sfxDataStart);
+                    uint sfxSamplesCount;
+                    if (expanded)
+                    {
+                        BReader.BaseStream.Seek(sfxDataStart + 60, SeekOrigin.Begin);
+                        sfxSamplesCount = BReader.ReadUInt32();
+                    }
+                    else
+                    {
+                        sfxSamplesCount = BytesFunctions.FlipData(BReader.ReadUInt16(), headerData.IsBigEndian);
+                    }
 
                     //Loop througt all SFX samples
-                    for (int j = 0; j < sfxSamplesCount; j++)
+                    for (uint j = 0; j < sfxSamplesCount; j++)
                     {
-                        //Read sample properties
-                        SampleInfo samplePoolItem = new SampleInfo()
+                        SampleInfo samplePoolItem;
+                        if (expanded)
                         {
-                            FileRef = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian),
-                            Pitch = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian) / 1024.0f,
-                            PitchOffset = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian) / 1024.0f,
-                            Volume = BReader.ReadSByte(),
-                            VolumeOffset = BReader.ReadSByte(),
-                            Pan = BReader.ReadSByte(),
-                            PanOffset = BReader.ReadSByte()
-                        };
+                            samplePoolItem = new SampleInfo
+                            {
+                                FileRef = checked((short)BReader.ReadInt32()),
+                                // Expanded records keep the same 1/1024 pitch
+                                // units as compact v201; only the field width differs.
+                                Pitch = BReader.ReadInt32() / 1024.0f,
+                                PitchOffset = BReader.ReadInt32() / 1024.0f,
+                                Volume = checked((sbyte)BReader.ReadInt32()),
+                                VolumeOffset = checked((sbyte)BReader.ReadInt32()),
+                                Pan = checked((sbyte)BReader.ReadInt32()),
+                                PanOffset = checked((sbyte)BReader.ReadInt32())
+                            };
+                        }
+                        else
+                        {
+                            samplePoolItem = new SampleInfo
+                            {
+                                FileRef = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian),
+                                Pitch = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian) / 1024.0f,
+                                PitchOffset = BytesFunctions.FlipData(BReader.ReadInt16(), headerData.IsBigEndian) / 1024.0f,
+                                Volume = BReader.ReadSByte(),
+                                VolumeOffset = BReader.ReadSByte(),
+                                Pan = BReader.ReadSByte(),
+                                PanOffset = BReader.ReadSByte()
+                            };
+                            //Padding in the compact record.
+                            BReader.BaseStream.Seek(2, SeekOrigin.Current);
+                        }
                         sample.samplesList.Add(samplePoolItem);
-
-                        //Padding
-                        BReader.BaseStream.Seek(2, SeekOrigin.Current);
                     }
 
                     //Save in dictionary
@@ -151,6 +178,30 @@ namespace MusX.Readers
                     BReader.BaseStream.Seek(prevPos, SeekOrigin.Begin);
                 }
             }
+        }
+
+        private static bool IsExpandedV201Sfx(BinaryReader reader, SoundbankHeader header, long position)
+        {
+            if (header.FileVersion != 201 || header.IsBigEndian || position > reader.BaseStream.Length - 64) return false;
+            long saved = reader.BaseStream.Position;
+            try
+            {
+                reader.BaseStream.Seek(position, SeekOrigin.Begin);
+                int[] values = new int[6];
+                for (int i = 0; i < values.Length; i++) values[i] = reader.ReadInt32();
+                reader.BaseStream.Seek(position + 60, SeekOrigin.Begin);
+                uint count = reader.ReadUInt32();
+                long end = position + 64L + count * 28L;
+                long sectionEnd = (long)header.SFXStart + header.SFXLenght;
+                return values[0] >= -100000 && values[0] <= 100000 &&
+                    values[1] >= -100000 && values[1] <= 100000 &&
+                    values[2] >= -100000 && values[2] <= 100000 &&
+                    values[3] >= -255 && values[3] <= 255 &&
+                    values[4] >= -255 && values[4] <= 255 &&
+                    values[5] >= -255 && values[5] <= 255 &&
+                    count <= 255 && end <= sectionEnd;
+            }
+            finally { reader.BaseStream.Position = saved; }
         }
 
     }

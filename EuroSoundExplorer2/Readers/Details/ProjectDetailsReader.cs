@@ -548,7 +548,8 @@ namespace MusX.Readers
                 return;
             }
 
-            uint projectFormSize = BReader.ReadUInt32();
+            bool bigEndian = headerData.IsBigEndian;
+            uint projectFormSize = ReadUInt32(BReader, bigEndian);
             string projectFormType = ReadFourCC(BReader);
             long projectFormEnd = GetFormEnd(BReader.BaseStream.Position - 12, projectFormSize, payloadEnd);
             if (projectFormType != "ES2P")
@@ -561,7 +562,7 @@ namespace MusX.Readers
             {
                 long chunkStart = BReader.BaseStream.Position;
                 string chunkId = ReadFourCC(BReader);
-                uint chunkSize = BReader.ReadUInt32();
+                uint chunkSize = ReadUInt32(BReader, bigEndian);
 
                 if (chunkId == "FORM" && BReader.BaseStream.Position + 4 <= projectFormEnd)
                 {
@@ -569,13 +570,17 @@ namespace MusX.Readers
                     long formEnd = GetFormEnd(chunkStart, chunkSize, projectFormEnd);
                     if (formType == "STYP")
                     {
-                        ReadMemoryMapsForm(BReader, formEnd, projectData);
+                        ReadMemoryMapsForm(BReader, formEnd, projectData, bigEndian);
+                    }
+                    else if (formType == "EFCT")
+                    {
+                        ReadEffectsFormV10(BReader, formEnd, projectData, bigEndian);
                     }
                     BReader.BaseStream.Seek(formEnd, SeekOrigin.Begin);
                 }
                 else if (chunkId == "USRV")
                 {
-                    ReadUserValuesChunk(BReader, chunkSize, projectData);
+                    ReadUserValuesChunk(BReader, chunkSize, projectData, bigEndian);
                     BReader.BaseStream.Seek(GetChunkEnd(chunkStart, chunkSize, projectFormEnd), SeekOrigin.Begin);
                 }
                 else
@@ -586,19 +591,19 @@ namespace MusX.Readers
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------
-        private static void ReadMemoryMapsForm(BinaryReader BReader, long formEnd, ProjectDetails projectData)
+        private static void ReadMemoryMapsForm(BinaryReader BReader, long formEnd, ProjectDetails projectData, bool bigEndian)
         {
             while (BReader.BaseStream.Position + 8 <= formEnd)
             {
                 long chunkStart = BReader.BaseStream.Position;
                 string chunkId = ReadFourCC(BReader);
-                uint chunkSize = BReader.ReadUInt32();
+                uint chunkSize = ReadUInt32(BReader, bigEndian);
 
                 if (chunkId == "SMEM")
                 {
                     if (chunkSize >= 4 && BReader.BaseStream.Position + 4 <= formEnd)
                     {
-                        projectData.MaximumMemoryMapSize = BReader.ReadInt32();
+                        projectData.MaximumMemoryMapSize = ReadInt32(BReader, bigEndian);
                     }
                     BReader.BaseStream.Seek(GetChunkEnd(chunkStart, chunkSize, formEnd), SeekOrigin.Begin);
                 }
@@ -608,7 +613,7 @@ namespace MusX.Readers
                     uint memoryMapNameSize = chunkSize;
                     if (chunkId == "MMAP" && chunkSize >= 4)
                     {
-                        memoryMapHashCode = BReader.ReadUInt32();
+                        memoryMapHashCode = ReadUInt32(BReader, bigEndian);
                         memoryMapNameSize -= 4;
                     }
                     ProjectMemoryMap memoryMap = new ProjectMemoryMap
@@ -621,14 +626,14 @@ namespace MusX.Readers
                     {
                         long slotChunkStart = BReader.BaseStream.Position;
                         string slotChunkId = ReadFourCC(BReader);
-                        uint slotChunkSize = BReader.ReadUInt32();
+                        uint slotChunkSize = ReadUInt32(BReader, bigEndian);
 
                         if (slotChunkId == "SLOT")
                         {
                             if (chunkId == "MMAP")
-                                ReadVersion10SlotSizes(BReader, slotChunkSize, memoryMap, projectData);
+                                ReadVersion10SlotSizes(BReader, slotChunkSize, memoryMap, projectData, bigEndian);
                             else
-                                ReadSlotSizes(BReader, slotChunkSize, memoryMap);
+                                ReadSlotSizes(BReader, slotChunkSize, memoryMap, bigEndian);
                             BReader.BaseStream.Seek(GetChunkEnd(slotChunkStart, slotChunkSize, formEnd), SeekOrigin.Begin);
                         }
                         else
@@ -656,13 +661,13 @@ namespace MusX.Readers
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------
-        private static void ReadVersion10SlotSizes(BinaryReader reader, uint chunkSize, ProjectMemoryMap memoryMap, ProjectDetails projectData)
+        private static void ReadVersion10SlotSizes(BinaryReader reader, uint chunkSize, ProjectMemoryMap memoryMap, ProjectDetails projectData, bool bigEndian)
         {
             uint pairCount = chunkSize / 8;
             for (int i = 0; i < pairCount; i++)
             {
-                uint slotHashCode = reader.ReadUInt32();
-                int slotSize = reader.ReadInt32();
+                uint slotHashCode = ReadUInt32(reader, bigEndian);
+                int slotSize = ReadInt32(reader, bigEndian);
                 memoryMap.SlotSizes.Add(slotSize);
                 projectData.runtimeObjects.Add(new ProjectRuntimeObject
                 {
@@ -692,12 +697,12 @@ namespace MusX.Readers
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------
-        private static void ReadUserValuesChunk(BinaryReader BReader, uint chunkSize, ProjectDetails projectData)
+        private static void ReadUserValuesChunk(BinaryReader BReader, uint chunkSize, ProjectDetails projectData, bool bigEndian)
         {
             uint valueCount = chunkSize / 4;
             for (int i = 0; i < valueCount; i++)
             {
-                int value = BReader.ReadInt32();
+                int value = ReadInt32(BReader, bigEndian);
                 projectData.userValues.Add(value);
                 if (i < projectData.flagsValues.Length)
                 {
@@ -707,13 +712,75 @@ namespace MusX.Readers
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------
-        private static void ReadSlotSizes(BinaryReader BReader, uint chunkSize, ProjectMemoryMap memoryMap)
+        private static void ReadSlotSizes(BinaryReader BReader, uint chunkSize, ProjectMemoryMap memoryMap, bool bigEndian)
         {
             uint slotCount = chunkSize / 4;
             for (int i = 0; i < slotCount; i++)
             {
-                memoryMap.SlotSizes.Add(BReader.ReadInt32());
+                memoryMap.SlotSizes.Add(ReadInt32(BReader, bigEndian));
             }
+        }
+
+        //-------------------------------------------------------------------------------------------------------------------------------
+        private static void ReadEffectsFormV10(BinaryReader reader, long effectsFormEnd, ProjectDetails projectData, bool bigEndian)
+        {
+            while (reader.BaseStream.Position + 12 <= effectsFormEnd)
+            {
+                long formStart = reader.BaseStream.Position;
+                if (ReadFourCC(reader) != "FORM") break;
+                uint formSize = ReadUInt32(reader, bigEndian);
+                string formType = ReadFourCC(reader);
+                long formEnd = GetFormEnd(formStart, formSize, effectsFormEnd);
+                if (formType != "RVRB")
+                {
+                    reader.BaseStream.Position = formEnd;
+                    continue;
+                }
+
+                ProjectReverbPreset preset = new ProjectReverbPreset { Name = string.Empty };
+                while (reader.BaseStream.Position + 8 <= formEnd)
+                {
+                    long chunkStart = reader.BaseStream.Position;
+                    string chunkId = ReadFourCC(reader);
+                    uint chunkSize = ReadUInt32(reader, bigEndian);
+                    long chunkEnd = GetChunkEnd(chunkStart, chunkSize, formEnd);
+
+                    if (chunkId == "NAME")
+                    {
+                        preset.Name = ReadChunkString(reader, chunkSize);
+                    }
+                    else if (chunkId == "DATA" && chunkSize >= 4)
+                    {
+                        preset.HashCode = ReadUInt32(reader, bigEndian);
+                        if (chunkSize >= 8) preset.RoomSize = ReadSingle(reader, bigEndian);
+                        if (chunkSize >= 12) preset.Damping = ReadSingle(reader, bigEndian);
+                        if (chunkSize >= 16) preset.Width = ReadSingle(reader, bigEndian);
+                        if (chunkSize >= 20) preset.WetLevel = ReadSingle(reader, bigEndian);
+                        if (chunkSize >= 24) preset.DryLevel = ReadSingle(reader, bigEndian);
+                        if (chunkSize >= 28)
+                        {
+                            preset.PreDelay = ReadSingle(reader, bigEndian);
+                            preset.HasPreDelay = true;
+                        }
+                    }
+
+                    reader.BaseStream.Position = chunkEnd;
+                }
+
+                projectData.reverbPresets.Add(preset);
+                projectData.runtimeObjects.Add(new ProjectRuntimeObject
+                {
+                    Type = "Reverb Preset",
+                    HashCode = preset.HashCode,
+                    Details = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "{0}: room {1:0.###}, damping {2:0.###}, width {3:0.###}, wet {4:0.###}, dry {5:0.###}, pre-delay {6}",
+                        preset.Name, preset.RoomSize, preset.Damping, preset.Width, preset.WetLevel, preset.DryLevel,
+                        preset.HasPreDelay ? preset.PreDelay.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) : "not stored")
+                });
+                reader.BaseStream.Position = formEnd;
+            }
+
+            projectData.EffectsCount = projectData.reverbPresets.Count;
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------

@@ -16,7 +16,7 @@ namespace MusX.Readers
 
             if (sfxHeaderData.FileVersion == 10)
             {
-                ReadMusicMarkersFileVersion10(filePath, musicMarkers);
+                ReadMusicMarkersFileVersion10(filePath, musicMarkers, sfxHeaderData.IsBigEndian);
                 return musicMarkers;
             }
 
@@ -127,13 +127,13 @@ namespace MusX.Readers
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------
-        private static void ReadMusicMarkersFileVersion10(string filePath, MusicMarkers musicMarkers)
+        private static void ReadMusicMarkersFileVersion10(string filePath, MusicMarkers musicMarkers, bool bigEndian)
         {
             using (BinaryReader reader = new BinaryReader(File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read)))
             {
                 reader.BaseStream.Position = 0x800;
                 if (ReadFourCC(reader) != "FORM") throw new InvalidDataException("MUSX v10 MusicMarkers has no FORM container.");
-                uint rootSize = reader.ReadUInt32();
+                uint rootSize = ReadUInt32(reader, bigEndian);
                 if (ReadFourCC(reader) != "MRKF") throw new InvalidDataException("MUSX v10 MusicMarkers has no MRKF form.");
                 long rootEnd = Math.Min(reader.BaseStream.Length, 0x800L + 8L + rootSize);
 
@@ -141,7 +141,7 @@ namespace MusX.Readers
                 {
                     long formStart = reader.BaseStream.Position;
                     if (ReadFourCC(reader) != "FORM") break;
-                    uint formSize = reader.ReadUInt32();
+                    uint formSize = ReadUInt32(reader, bigEndian);
                     long formEnd = Math.Min(rootEnd, formStart + 8L + formSize);
                     if (ReadFourCC(reader) != "AMUS")
                     {
@@ -159,22 +159,22 @@ namespace MusX.Readers
                     {
                         long chunkStart = reader.BaseStream.Position;
                         string chunkId = ReadFourCC(reader);
-                        uint chunkSize = reader.ReadUInt32();
+                        uint chunkSize = ReadUInt32(reader, bigEndian);
                         long chunkEnd = Math.Min(formEnd, chunkStart + 8L + chunkSize);
 
                         if (chunkId == "MHDR" && chunkSize >= 8)
                         {
-                            hashCode = reader.ReadUInt32();
-                            baseVolume = reader.ReadUInt32();
+                            hashCode = ReadUInt32(reader, bigEndian);
+                            baseVolume = ReadUInt32(reader, bigEndian);
                         }
                         else if (chunkId == "MKLS" && chunkSize >= 8)
                         {
-                            position = reader.ReadUInt32();
-                            loopStart = reader.ReadInt32();
+                            position = ReadUInt32(reader, bigEndian);
+                            loopStart = ReadInt32(reader, bigEndian);
                         }
                         else if (chunkId == "STLS" && chunkSize >= 4)
                         {
-                            streamOffset = reader.ReadUInt32();
+                            streamOffset = ReadUInt32(reader, bigEndian);
                         }
 
                         reader.BaseStream.Position = chunkEnd + (chunkSize & 1);
@@ -215,6 +215,16 @@ namespace MusX.Readers
         private static string ReadFourCC(BinaryReader reader)
         {
             return System.Text.Encoding.ASCII.GetString(reader.ReadBytes(4));
+        }
+
+        private static uint ReadUInt32(BinaryReader reader, bool bigEndian)
+        {
+            return BytesFunctions.FlipData(reader.ReadUInt32(), bigEndian);
+        }
+
+        private static int ReadInt32(BinaryReader reader, bool bigEndian)
+        {
+            return BytesFunctions.FlipData(reader.ReadInt32(), bigEndian);
         }
 
         //-------------------------------------------------------------------------------------------------------------------------------

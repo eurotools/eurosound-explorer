@@ -31,6 +31,14 @@ namespace MusX.Objects
         // with one 32-bit flag word.
         public uint V10Flags;
         public byte PlayType;
+        // FORM/SFXP/PARA/DATA has two observed MUSX 10 layouts:
+        // Pirates uses a 0x1C-byte payload, while late Beijing uses 0x28.
+        public uint V10ParameterChunkSize;
+        public bool IsV10BeijingParameters;
+        public uint V10MixGroupHashCode;
+        public uint V10DuckerHashCode;
+        public uint V10CullingGroupHashCode;
+        public uint V10OscillatorHashCode;
         // Exact bytes stored by the MUSX 10 PARA/DATA chunk after the hash.
         // Keep these available for display without assigning unverified semantics.
         public byte[] V10RawParameterData;

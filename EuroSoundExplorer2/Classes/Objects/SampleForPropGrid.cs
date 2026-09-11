@@ -114,9 +114,24 @@ namespace sb_explorer.Classes
     {
         [Category("Identity"), DisplayName("HashCode")]
         public string HashCode { get; set; }
+        [Category("Identity"), DisplayName("Detected FORM layout")]
+        public string Layout { get; set; }
+        [Category("Identity"), DisplayName("DATA payload size")]
+        public uint ParameterChunkSize { get; set; }
+
+        [Category("Beijing late FORM references"), DisplayName("Mix Group HashCode")]
+        public string BeijingMixGroupHashCode { get; set; }
+        [Category("Beijing late FORM references"), DisplayName("Ducker HashCode")]
+        public string BeijingDuckerHashCode { get; set; }
+        [Category("Beijing late FORM references"), DisplayName("Culling Group HashCode")]
+        public string BeijingCullingGroupHashCode { get; set; }
+        [Category("Beijing late FORM references"), DisplayName("Oscillator HashCode")]
+        public string BeijingOscillatorHashCode { get; set; }
 
         [Category("Probable (comparative evidence)"), DisplayName("Flags word (raw, probable)")]
         public string ProbableFlags { get; set; }
+        [Category("Probable (comparative evidence)"), DisplayName("Spatial / tracking")]
+        public string Tracking { get; set; }
         [Category("Probable (comparative evidence)"), DisplayName("Ducker Length (probable)")]
         public short ProbableDuckerLength { get; set; }
         [Category("Probable (comparative evidence)"), DisplayName("Min Delay (probable)")]
@@ -138,12 +153,38 @@ namespace sb_explorer.Classes
         [Category("Probable (comparative evidence)"), DisplayName("Group Max Channels (probable)")]
         public sbyte ProbableGroupMaxChannels { get; set; }
         [Category("Probable (comparative evidence)"), DisplayName("Play Type value (probable, undecoded)")]
-        public byte ProbablePlayType { get; set; }
+        public string ProbablePlayType { get; set; }
         [Category("Probable (comparative evidence)"), DisplayName("Doppler value (probable)")]
         public sbyte ProbableDoppler { get; set; }
         [Category("Probable (comparative evidence)"), DisplayName("SFX Ducker (probable)")]
         public sbyte ProbableSfxDucker { get; set; }
 
+        [Category("Raw data"), DisplayName("PARA/DATA bytes after HashCode")]
+        public string RawParameterData { get; set; }
+    }
+
+    internal sealed class SampleV10BeijingForPropGrid
+    {
+        [Category("Identity"), DisplayName("HashCode")]
+        public string HashCode { get; set; }
+        [Category("Identity"), DisplayName("Detected FORM layout")]
+        public string Layout { get; set; }
+        [Category("Identity"), DisplayName("DATA payload size")]
+        public uint ParameterChunkSize { get; set; }
+        [Category("Parameters"), DisplayName("Flags word (raw)")]
+        public string Flags { get; set; }
+        [Category("Parameters"), DisplayName("Play Type")]
+        public string PlayType { get; set; }
+        [Category("Parameters"), DisplayName("Spatial / tracking")]
+        public string Tracking { get; set; }
+        [Category("Project references"), DisplayName("Mix Group HashCode")]
+        public string MixGroupHashCode { get; set; }
+        [Category("Project references"), DisplayName("Ducker HashCode")]
+        public string DuckerHashCode { get; set; }
+        [Category("Project references"), DisplayName("Culling Group HashCode")]
+        public string CullingGroupHashCode { get; set; }
+        [Category("Project references"), DisplayName("Oscillator HashCode")]
+        public string OscillatorHashCode { get; set; }
         [Category("Raw data"), DisplayName("PARA/DATA bytes after HashCode")]
         public string RawParameterData { get; set; }
     }

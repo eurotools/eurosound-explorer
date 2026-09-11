@@ -89,10 +89,36 @@ namespace sb_explorer
             if (fileVersion == 10)
             {
                 propertyGrid1.Title = "SFX Parameters (verified / probable)";
-                propertyGrid1.propsGrid.SelectedObject = new SampleV10VerifiedForPropGrid
+                if (sampleData.IsV10BeijingParameters)
+                {
+                    propertyGrid1.propsGrid.SelectedObject = new SampleV10BeijingForPropGrid
+                    {
+                        HashCode = "0x" + sampleData.HashCodeNumber.ToString("X8"),
+                        Layout = "Beijing late FORM (DATA 0x28)",
+                        ParameterChunkSize = sampleData.V10ParameterChunkSize,
+                        Flags = "0x" + sampleData.V10Flags.ToString("X8"),
+                        PlayType = GetPlayTypeDescription(sampleData.PlayType),
+                        Tracking = GetV10TrackingDescription(sampleData.V10Flags),
+                        MixGroupHashCode = FormatV10ObjectHash(true, sampleData.V10MixGroupHashCode),
+                        DuckerHashCode = FormatV10ObjectHash(true, sampleData.V10DuckerHashCode),
+                        CullingGroupHashCode = FormatV10ObjectHash(true, sampleData.V10CullingGroupHashCode),
+                        OscillatorHashCode = FormatV10ObjectHash(true, sampleData.V10OscillatorHashCode),
+                        RawParameterData = FormatBytes(sampleData.V10RawParameterData)
+                    };
+                }
+                else
+                {
+                    propertyGrid1.propsGrid.SelectedObject = new SampleV10VerifiedForPropGrid
                 {
                     HashCode = "0x" + sampleData.HashCodeNumber.ToString("X8"),
+                    Layout = "Pirates compact FORM (DATA 0x1C)",
+                    ParameterChunkSize = sampleData.V10ParameterChunkSize,
+                    BeijingMixGroupHashCode = FormatV10ObjectHash(false, 0),
+                    BeijingDuckerHashCode = FormatV10ObjectHash(false, 0),
+                    BeijingCullingGroupHashCode = FormatV10ObjectHash(false, 0),
+                    BeijingOscillatorHashCode = FormatV10ObjectHash(false, 0),
                     ProbableFlags = "0x" + sampleData.V10Flags.ToString("X8"),
+                    Tracking = GetV10TrackingDescription(sampleData.V10Flags),
                     ProbableDuckerLength = sampleData.DuckerLenght,
                     ProbableMinDelay = sampleData.MinDelay,
                     ProbableMaxDelay = sampleData.MaxDelay,
@@ -103,11 +129,12 @@ namespace sb_explorer
                     ProbableDucker = sampleData.Ducker,
                     ProbableMasterVolume = sampleData.MasterVolume,
                     ProbableGroupMaxChannels = sampleData.GroupMaxChannels,
-                    ProbablePlayType = sampleData.PlayType,
+                    ProbablePlayType = GetPlayTypeDescription(sampleData.PlayType),
                     ProbableDoppler = sampleData.DopplerValue,
                     ProbableSfxDucker = sampleData.SFXDucker,
                     RawParameterData = FormatBytes(sampleData.V10RawParameterData)
                 };
+                }
                 // The meaning of individual MUSX 10 flag bits and adjacent
                 // fields has not been verified, so do not label them as legacy
                 // parameters or user flags.
@@ -258,6 +285,11 @@ namespace sb_explorer
             }
         }
 
+        private static string FormatV10ObjectHash(bool available, uint value)
+        {
+            return available ? "0x" + value.ToString("X8") : "Not present in Pirates layout";
+        }
+
         public void ClearData()
         {
             propertyGrid1.propsGrid.SelectedObject = null;
@@ -267,27 +299,26 @@ namespace sb_explorer
         //-------------------------------------------------------------------------------------------------------------------------------
         private static string GetTrackingTypeDescription(byte trackingType)
         {
-            List<string> parts = new List<string>
+            switch (trackingType)
             {
-                (trackingType & 0x01) != 0 ? "3D" : "2D"
-            };
-
-            if ((trackingType & 0x02) != 0)
-            {
-                parts.Add("AMB");
+                case 0: return "2D";
+                case 1: return "2D AMB";
+                case 2: return "3D";
+                case 3: return "3D RND POS";
+                case 4: return "2D PL2";
+                default: return "Unknown (" + trackingType + ")";
             }
+        }
 
-            if ((trackingType & 0x04) != 0)
-            {
-                parts.Add("RND");
-            }
-
-            if ((trackingType & 0x08) != 0)
-            {
-                parts.Add("NT");
-            }
-
-            return string.Join(" ", parts);
+        private static string GetV10TrackingDescription(uint flags)
+        {
+            List<string> parts = new List<string>();
+            parts.Add((flags & (1u << 25)) != 0 ? "2D / fixed pan" : "3D / positional pan");
+            if ((flags & (1u << 24)) != 0) parts.Add("distance fade");
+            if ((flags & (1u << 27)) != 0) parts.Add("random position");
+            if ((flags & (1u << 28)) != 0) parts.Add("continuous pan/distance tracking");
+            if ((flags & (1u << 12)) != 0) parts.Add("global aux speakers");
+            return string.Join("; ", parts);
         }
 
         private static string FormatObjectId(ushort id)
